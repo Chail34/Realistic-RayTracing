@@ -159,6 +159,25 @@ public:
                     intersectionPoint = intersection.rayTriangleIntersection.intersection ;
                     
                     color = lightIntensity(intersectionPoint, lightPosition, normal) * phongLight(objectMaterial, normal, intersectionPoint, viewDirection);
+
+                    // Cas Miroir
+                    if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
+                        Vec3 reflectionDirection = reflection(ray, normal);
+                        Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
+                        Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
+                        Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
+                        color = reflectionColor ;
+                    }
+
+                    // Cas Verre
+                    if(objectMaterial.type == Material_Glass){
+                        if(NRemainingBounces > 1){
+                            color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
+                        }else{
+                            color = Vec3(0,0,0);
+                        }
+                    }
+
                 }
 
                 if(typeOfObject == 1){
@@ -178,14 +197,11 @@ public:
                     }
 
                     // Cas Verre
-                    if(objectMaterial.type == Material_Glass && NRemainingBounces > 1){
-                        Vec3 refractionDirection = refraction(ray, normal, n1, objectMaterial.index_medium);
-                        // Si la refraction est dans le bon sens on l'applique
-                        if(refractionDirection.squareLength() > 0.0f){
-                            Vec3 refractionPoint = intersectionPoint + refractionDirection * epsilon ;
-                            Ray refractionRay = Ray(refractionPoint, refractionDirection);
-                            Vec3 refractionColor = rayTraceRecursive(refractionRay, NRemainingBounces - 1);
-                            color = refractionColor ; 
+                    if(objectMaterial.type == Material_Glass){
+                        if(NRemainingBounces > 1){
+                            color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
+                        }else{
+                            color = Vec3(0,0,0);
                         }
                     }
                 
@@ -207,14 +223,11 @@ public:
                     }
 
                     // Cas Verre
-                    if(objectMaterial.type == Material_Glass && NRemainingBounces > 1){
-                        Vec3 refractionDirection = refraction(ray, normal, n1, objectMaterial.index_medium);
-                        // Si la refraction est dans le bon sens on l'applique
-                        if(refractionDirection.squareLength() > 0.0f){
-                            Vec3 refractionPoint = intersectionPoint + refractionDirection * epsilon ;
-                            Ray refractionRay = Ray(refractionPoint, refractionDirection);
-                            Vec3 refractionColor = rayTraceRecursive(refractionRay, NRemainingBounces - 1);
-                            color = refractionColor ; 
+                    if(objectMaterial.type == Material_Glass){
+                        if(NRemainingBounces > 1){
+                            color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
+                        }else{
+                            color = Vec3(0,0,0);
                         }
                     }
                 }
@@ -370,6 +383,39 @@ public:
         Vec3 refractionDirection = eta * rayDirection + (eta * cosRayDirection - sqrt(k)) * normal ;
         refractionDirection.normalize();
         return refractionDirection ;
+    }
+
+    Vec3 glassColor(Ray ray, Vec3 normal, Vec3 point, Material material, int remainingBounce){
+
+        const float epsilon = 1e-4 ;
+        Vec3 rayDirection = ray.direction();
+        rayDirection.normalize();
+        normal.normalize();
+
+        // On test si le rayon entre dans le verre
+        bool isEntering = Vec3::dot(rayDirection, normal) < 0.0f ;
+        Vec3 normalTowardRay = isEntering ? normal : -1.0f * normal ;
+        float eta = isEntering ? 1.0f / material.index_medium : material.index_medium ;
+        float cos_i = -Vec3::dot(rayDirection, normalTowardRay) ;
+        float k = 1.0f - eta * eta * (1.0f - (cos_i * cos_i));
+
+        // Approximation de Schlick
+        float r0 = (1.0f - material.index_medium) / (1.0f + material.index_medium);
+        r0 *= r0 ; // on met au carré
+        float cos_angle = isEntering ? cos_i : sqrtf(std::max(k, 0.0f));
+        float reflexionCoeff = (k < 0) ? 1.0f : r0 + (1.0f - r0) * powf(1.0f - cos_angle, 5.0f);
+
+        // Réflexion sur le verre
+        if(float(std::rand()) / RAND_MAX < reflexionCoeff){
+            Vec3 reflexion = rayDirection + 2.0f * cos_i * normalTowardRay ;
+            Ray reflextionRay = Ray(point + epsilon * normalTowardRay, reflexion);
+            return rayTraceRecursive(reflextionRay, remainingBounce - 1);
+        }
+        Vec3 refractDirection = eta * rayDirection + (eta * cos_i - sqrtf(k)) * normalTowardRay ;
+        refractDirection.normalize();
+        Ray refractionRay = Ray(point - epsilon * normalTowardRay, refractDirection);
+        return rayTraceRecursive(refractionRay, remainingBounce - 1);
+
     }
 
 // ========== Helpers ==========
@@ -611,6 +657,7 @@ Material materialOf(RaySceneIntersection raySceneIntersection)
             mesh.material.specular_material = Vec3( 0.8,0.8,0.8 );
             mesh.material.ambient_material = Vec3(1.0, 0.0, 0.0);
             mesh.material.shininess = 20;
+            mesh.material.type = Material_Mirror ;
         }
 
         { //Back Wall
