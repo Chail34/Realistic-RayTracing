@@ -21,6 +21,7 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 
 #include <algorithm>
 #include "src/Vec3.h"
@@ -36,6 +37,7 @@ using namespace std;
 
 #include "src/Material.h"
 
+#define NUMBER_RAY_BY_PIXEL 50
 
 // -------------------------------------------
 // OpenGL/GLUT application code.
@@ -169,9 +171,10 @@ void idle () {
 void ray_trace_from_camera() {
     int w = glutGet(GLUT_WINDOW_WIDTH)  ,   h = glutGet(GLUT_WINDOW_HEIGHT);
     std::cout << "Ray tracing a " << w << " x " << h << " image" << std::endl;
+    std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now() ;
     camera.apply();
     Vec3 pos , dir;
-    unsigned int nsamples = 50;
+    unsigned int nsamples = NUMBER_RAY_BY_PIXEL;
     unsigned int rayCounter = 0; // Pour le pourcentage
     unsigned int nbRays = w*h*nsamples ; // Pour le pourcentage
     std::vector< Vec3 > image( w*h , Vec3(0,0,0) );
@@ -192,7 +195,8 @@ void ray_trace_from_camera() {
             image[x + y*w] /= nsamples;
         }
     }
-    std::cout << "\tDone" << std::endl;
+    std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() ;
+    std::cout << "\tDone (" << std::chrono::duration_cast<std::chrono::seconds>(end - begin).count() << " seconds)" << std::endl;
 
     std::string filename = "./rendu.ppm";
     ofstream f(filename.c_str(), ios::binary);

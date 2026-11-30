@@ -10,6 +10,9 @@
 
 #include <GL/glut.h>
 
+#define RAY_LAUNCH_NUMBER 100
+#define MAX_GLASS_BOUNCE 20
+#define MAX_RECURSIVE_BOUNCE 20
 
 enum LightType {
     LightType_Spherical,
@@ -146,7 +149,6 @@ public:
             Vec3 intersectionPoint ;
             Vec3 viewDirection = ray.direction() ;
             Vec3 lightPosition = lights[0].pos ;
-            float n1 = 1.0f ;
 
             if(intersection.intersectionExists){
 
@@ -166,7 +168,7 @@ public:
                         Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
                         Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
                         Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
-                        color = reflectionColor ;
+                        color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
                     }
 
                     // Cas Verre
@@ -193,7 +195,7 @@ public:
                         Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
                         Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
                         Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
-                        color = reflectionColor ;
+                        color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
                     }
 
                     // Cas Verre
@@ -219,7 +221,7 @@ public:
                         Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
                         Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
                         Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
-                        color = reflectionColor ;
+                        color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
                     }
 
                     // Cas Verre
@@ -245,7 +247,7 @@ public:
     Vec3 rayTrace( Ray const & rayStart ) 
     {
         Vec3 color;
-        color = rayTraceRecursive(rayStart, 4) ;
+        color = rayTraceRecursive(rayStart, MAX_RECURSIVE_BOUNCE) ;
         return color;
     }
 
@@ -294,18 +296,16 @@ public:
     {
         Vec3 lightDirection = intersectionPoint - lightPosition ;
         lightDirection.normalize() ;
-        unsigned int maxBounce = 10 ;
 
         // On va lancer plusieurs rayons à partir de notre source lumineuse pour calculer l'ombre
         RaySceneIntersection lightIntersection ;
         const float epsilon = 0.001f ;
         const float glassTransmission = 0.9f ;
-        unsigned int nbRayLaunched = 10 ;
         Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
         float lightTransmission = 0.0f ;
 
         // Echantillonnage du carré lumineux pour calculer l'ombrage
-        for(unsigned int i = 0 ; i < nbRayLaunched ; i++){
+        for(unsigned int i = 0 ; i < RAY_LAUNCH_NUMBER ; i++){
             // Offset pour obtenir les ombres douces
             Vec3 rayOffset = Vec3(float(std::rand()%100)/100.f - 0.5f,
                                   float(std::rand()%100)/100.f - 0.5f,
@@ -321,7 +321,7 @@ public:
             float remainingDistance = rayDistance ;
 
             // Si l'objet rencontré est en verre, on génère une ombre plus légère
-            for(unsigned int j = 0 ; j < maxBounce ; j++){
+            for(unsigned int j = 0 ; j < MAX_GLASS_BOUNCE ; j++){
 
                 // Calcul de l'intersection du i-ème rayon
                 Ray newRayLight = Ray(origin, rayDirection) ;
@@ -347,7 +347,7 @@ public:
 
         }
 
-        return lightTransmission / float(nbRayLaunched) ;
+        return lightTransmission / float(RAY_LAUNCH_NUMBER) ;
     }
 
     Vec3 reflection(Ray ray, Vec3 normal){
@@ -405,18 +405,36 @@ public:
         float cos_angle = isEntering ? cos_i : sqrtf(std::max(k, 0.0f));
         float reflexionCoeff = (k < 0) ? 1.0f : r0 + (1.0f - r0) * powf(1.0f - cos_angle, 5.0f);
 
-        // Réflexion sur le verre
-        if(float(std::rand()) / RAND_MAX < reflexionCoeff){
-            Vec3 reflexion = rayDirection + 2.0f * cos_i * normalTowardRay ;
-            Ray reflextionRay = Ray(point + epsilon * normalTowardRay, reflexion);
-            return rayTraceRecursive(reflextionRay, remainingBounce - 1);
-        }
-        Vec3 refractDirection = eta * rayDirection + (eta * cos_i - sqrtf(k)) * normalTowardRay ;
-        refractDirection.normalize();
-        Ray refractionRay = Ray(point - epsilon * normalTowardRay, refractDirection);
-        return rayTraceRecursive(refractionRay, remainingBounce - 1);
+        // Rayon réfléchi
+        Vec3 reflexionDirection = rayDirection + 2.0f * cos_i * normalTowardRay ;
+        Ray reflectedRay = Ray(point + epsilon * normalTowardRay, reflexionDirection);
 
+        // Cas réflexion totale interne
+        if(k < 0.0f)
+            return rayTraceRecursive(reflectedRay, remainingBounce - 1);
+
+        // Rayon réfracté
+        Vec3 refractedDirection = eta * rayDirection + (eta * cos_i - sqrtf(k)) * normalTowardRay ;
+        Ray refractedRay = Ray(point - epsilon * normalTowardRay, refractedDirection);
+
+        // Calcul de la profondeur du rayon
+        int currentDepth = MAX_RECURSIVE_BOUNCE - remainingBounce ;
+        const int interfaceNumber = 2 ;
+
+        if(currentDepth < interfaceNumber){
+            // Calcul des rebonds d'entrée et de sortie du verre
+            Vec3 reflexionColor = rayTraceRecursive(reflectedRay, remainingBounce - 1);
+            Vec3 refractionColor = Vec3::compProduct(material.diffuse_material, rayTraceRecursive(refractedRay, remainingBounce - 1));
+            // Pondération de Fresnel
+            return (reflexionCoeff * reflexionColor + (1.0f - reflexionCoeff) * refractionColor) ;
+        }
+
+        // Si on est sur un rebond plus profond : tirage aléatoire
+        if(float(std::rand()) / RAND_MAX < reflexionCoeff)
+            return rayTraceRecursive(reflectedRay, remainingBounce - 1);
+        return Vec3::compProduct(material.diffuse_material, rayTraceRecursive(refractedRay, remainingBounce - 1));
     }
+
 
 // ========== Helpers ==========
 
@@ -523,8 +541,8 @@ Material materialOf(RaySceneIntersection raySceneIntersection)
             s.scale(Vec3(2., 2., 1.));
             s.translate(Vec3(0., 0., -2.));
             s.build_arrays();
-            s.material.diffuse_material = Vec3( 1.,1.,1. );
-            s.material.specular_material = Vec3( 1.,1.,1. );
+            s.material.diffuse_material = Vec3( 0.,0.,1. );
+            s.material.specular_material = Vec3( 0.,0.,1. );
             s.material.shininess = 16;
             // s.material.type = Material_Mirror ;
         }
@@ -600,12 +618,12 @@ Material materialOf(RaySceneIntersection raySceneIntersection)
 
             spheres.resize( spheres.size() + 1 );
             Sphere & s = spheres[spheres.size() - 1];
-            s.m_center = Vec3(1.0, 1.25, 0.5);
+            s.m_center = Vec3(1.0, -1.25, 0.5);
             s.m_radius = 0.75f;
             s.build_arrays();
             s.material.type = Material_Glass;
-            s.material.diffuse_material = Vec3( 1.,0.,0. );
-            s.material.specular_material = Vec3( 1.,0.,0. );
+            s.material.diffuse_material = Vec3( 1.0,1.0,1.0 );
+            s.material.specular_material = Vec3( 1.0,1.0,1.0 );
             s.material.shininess = 16;
             s.material.transparency = 1.0;
             s.material.index_medium = 1.4;
@@ -615,12 +633,12 @@ Material materialOf(RaySceneIntersection raySceneIntersection)
         { //MIRRORED Sphere
             spheres.resize( spheres.size() + 1 );
             Sphere & s = spheres[spheres.size() - 1];
-            s.m_center = Vec3(-1.0, 0.25, -0.5);
+            s.m_center = Vec3(-1.0, -0.25, -0.5);
             s.m_radius = 0.75f;
             s.build_arrays();
             s.material.type = Material_Mirror;
-            s.material.diffuse_material = Vec3( 1.,1.,1. );
-            s.material.specular_material = Vec3(  1.,1.,1. );
+            s.material.diffuse_material = Vec3( 1.0, 1.0, 1.0 );
+            s.material.specular_material = Vec3(  1.0, 1.0, 1.0 );
             s.material.shininess = 16;
             s.material.transparency = 0.;
             s.material.index_medium = 0.;
@@ -648,16 +666,17 @@ Material materialOf(RaySceneIntersection raySceneIntersection)
         {
             meshes.resize( meshes.size() + 1 );
             Mesh & mesh = meshes[meshes.size() - 1];
-            mesh.loadOFF( "data/mario.off" );
+            mesh.loadOFF( "data/mario64.off" );
             mesh.centerAndScaleToUnit();
             mesh.scale(Vec3(1.5f, 1.5f, 1.5f));
-            mesh.translate(Vec3(0.0f, -0.6f, 0.0f));
+            mesh.translate(Vec3(0.0f, 0.0f, -0.9f));
+            mesh.rotate_x(-90.0f);
             mesh.build_arrays();
-            mesh.material.diffuse_material = Vec3( 0.8,0.8,0.8 );
-            mesh.material.specular_material = Vec3( 0.8,0.8,0.8 );
+            mesh.material.diffuse_material = Vec3(1.0, 0.0, 0.0); // Couleur glace : Vec3( 0.741,0.871,0.925 )
+            mesh.material.specular_material = Vec3( 0.8, 0.8, 0.8 );
             mesh.material.ambient_material = Vec3(1.0, 0.0, 0.0);
             mesh.material.shininess = 20;
-            mesh.material.type = Material_Mirror ;
+            mesh.material.type = Material_Glass ;
         }
 
         { //Back Wall
@@ -667,8 +686,8 @@ Material materialOf(RaySceneIntersection raySceneIntersection)
             s.scale(Vec3(2., 2., 1.));
             s.translate(Vec3(0., 0., -2.));
             s.build_arrays();
-            s.material.diffuse_material = Vec3( 1.,1.,1. );
-            s.material.specular_material = Vec3( 1.,1.,1. );
+            s.material.diffuse_material = Vec3( 0.,0.,1. );
+            s.material.specular_material = Vec3( 0.,0.,1. );
             s.material.shininess = 16;
             // s.material.type = Material_Mirror ;
         }
