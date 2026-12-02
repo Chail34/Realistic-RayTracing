@@ -138,111 +138,50 @@ public:
 
     Vec3 rayTraceRecursive( Ray ray , int NRemainingBounces )
     {    
-        if(NRemainingBounces > 0){
-            Vec3 color = Vec3(1.0f,1.0f,1.0f) ;
-            RaySceneIntersection intersection = computeIntersection(ray);
-            const float epsilon = 0.001f ;
+        // Plus de rebonds, on arrête
+        if(NRemainingBounces <= 0) return Vec3(0.0f, 0.0f, 0.0f) ;
+        
+        const float epsilon = 0.001f ;
+        Vec3 color = Vec3(1.0f,1.0f,1.0f) ;
+        RaySceneIntersection intersection = computeIntersection(ray);
 
-            // Paramètres de lumière et d'ombre
-            Material objectMaterial ;
-            Vec3 normal ;
-            Vec3 intersectionPoint ;
-            Vec3 viewDirection = ray.direction() ;
-            Vec3 lightPosition = lights[0].pos ;
+        // Pas d'intersection, on arrête
+        if(!intersection.intersectionExists) return Vec3(0.0f, 0.0f, 0.0f) ;
+        
+        // Paramètres de lumière et d'ombre
+        Vec3 viewDirection = ray.direction() ;
+        Vec3 lightPosition = lights[0].pos ;
+        Material objectMaterial ;
+        Vec3 normal ;
+        Vec3 intersectionPoint ;
+        
+        // On récupère le type d'intersection (avec un maillage, une sphère ou un carré)
+        getIntersectionType(intersection, intersectionPoint, normal, objectMaterial);
 
-            if(intersection.intersectionExists){
+        color = lightIntensity(intersectionPoint, lightPosition, normal) * phongLight(objectMaterial, normal, intersectionPoint, viewDirection);
 
-                unsigned int typeOfObject = intersection.typeOfIntersectedObject ;
-                unsigned int objectIndex = intersection.objectIndex ;
-
-                if(typeOfObject == 0){
-                    objectMaterial = meshes[objectIndex].material ;
-                    normal = intersection.rayTriangleIntersection.normal ;
-                    intersectionPoint = intersection.rayTriangleIntersection.intersection ;
-                    
-                    color = lightIntensity(intersectionPoint, lightPosition, normal) * phongLight(objectMaterial, normal, intersectionPoint, viewDirection);
-
-                    // Cas Miroir
-                    if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
-                        Vec3 reflectionDirection = reflection(ray, normal);
-                        Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
-                        Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
-                        Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
-                        color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
-                    }
-
-                    // Cas Verre
-                    if(objectMaterial.type == Material_Glass){
-                        if(NRemainingBounces > 1){
-                            color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
-                        }else{
-                            color = Vec3(0,0,0);
-                        }
-                    }
-
-                }
-
-                if(typeOfObject == 1){
-                    objectMaterial = spheres[objectIndex].material ;
-                    normal = intersection.raySphereIntersection.normal ;
-                    intersectionPoint = intersection.raySphereIntersection.intersection ;
-                    
-                    color = lightIntensity(intersectionPoint, lightPosition, normal) * phongLight(objectMaterial, normal, intersectionPoint, viewDirection);
-                
-                    // Cas Miroir
-                    if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
-                        Vec3 reflectionDirection = reflection(ray, normal);
-                        Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
-                        Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
-                        Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
-                        color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
-                    }
-
-                    // Cas Verre
-                    if(objectMaterial.type == Material_Glass){
-                        if(NRemainingBounces > 1){
-                            color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
-                        }else{
-                            color = Vec3(0,0,0);
-                        }
-                    }
-                
-                }
-                if(typeOfObject == 2){
-                    objectMaterial = squares[objectIndex].material ;
-                    normal = intersection.raySquareIntersection.normal ;
-                    intersectionPoint = intersection.raySquareIntersection.intersection ;
-
-                    color = lightIntensity(intersectionPoint, lightPosition, normal) * phongLight(objectMaterial, normal, intersectionPoint, viewDirection);
-                
-                    // Cas Miroir
-                    if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
-                        Vec3 reflectionDirection = reflection(ray, normal);
-                        Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
-                        Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
-                        Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
-                        color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
-                    }
-
-                    // Cas Verre
-                    if(objectMaterial.type == Material_Glass){
-                        if(NRemainingBounces > 1){
-                            color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
-                        }else{
-                            color = Vec3(0,0,0);
-                        }
-                    }
-                }
-
-                return color;
-            }else{
-                return Vec3(0.0f, 0.0f, 0.0f) ;
-            }
-
-        }else{
-            return Vec3(0.0f, 0.0f, 0.0f) ;
+        // Cas Miroir
+        if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
+            Vec3 reflectionDirection = reflection(ray, normal);
+            Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
+            Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
+            Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
+            color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
         }
+                    
+        // Cas Verre
+        if(objectMaterial.type == Material_Glass){
+            if(NRemainingBounces > 1){
+                color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
+            }else{
+                color = Vec3(0,0,0);
+            }
+        }
+
+        return color;
     }
+
+
 
     Vec3 rayTrace( Ray const & rayStart ) 
     {
@@ -444,6 +383,30 @@ Material materialOf(RaySceneIntersection raySceneIntersection)
     case 0: return meshes[raySceneIntersection.objectIndex].material ;
     case 1: return spheres[raySceneIntersection.objectIndex].material ;
     default: return squares[raySceneIntersection.objectIndex].material ;
+    }
+}
+
+void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionPoint, Vec3 & normal, Material & objectMaterial)
+{
+    unsigned int typeOfObject = intersection.typeOfIntersectedObject ;
+    unsigned int objectIndex = intersection.objectIndex ;
+
+    if(typeOfObject == 0){
+        objectMaterial = meshes[objectIndex].material ;
+        normal = intersection.rayTriangleIntersection.normal ;
+        intersectionPoint = intersection.rayTriangleIntersection.intersection ;
+    }
+
+    if(typeOfObject == 1){
+        objectMaterial = spheres[objectIndex].material ;
+        normal = intersection.raySphereIntersection.normal ;
+        intersectionPoint = intersection.raySphereIntersection.intersection ;
+    }
+
+    if(typeOfObject == 2){
+        objectMaterial = squares[objectIndex].material ;
+        normal = intersection.raySquareIntersection.normal ;
+        intersectionPoint = intersection.raySquareIntersection.intersection ;
     }
 }
 
