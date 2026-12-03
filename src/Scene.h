@@ -23,6 +23,7 @@ struct RaySceneIntersection{
     RayTriangleIntersection rayTriangleIntersection;
     RaySphereIntersection raySphereIntersection;
     RaySquareIntersection raySquareIntersection;
+    RayLightIntersection rayLightIntersection;
     RaySceneIntersection() : intersectionExists(false) , t(FLT_MAX) {}
 };
 // typeOfIntersectedObject :
@@ -71,6 +72,7 @@ public:
         unsigned int nb_mesh = meshes.size() ;
         unsigned int nb_sphere = spheres.size() ;
         unsigned int nb_square = squares.size() ;
+        unsigned int nb_light = lights.size() ;
 
         // Début de la détection de l'intersection
         result.intersectionExists = false ;
@@ -99,6 +101,7 @@ public:
             result.raySphereIntersection = sphereIntersection ;
            }
         }
+
         // Parcours de tous les plans
         for(unsigned int i = 0 ; i < nb_square ; i++){
            RaySquareIntersection squareIntersection = squares[i].intersect(ray) ;
@@ -108,6 +111,18 @@ public:
             result.objectIndex = i ;
             result.t = squareIntersection.t ;
             result.raySquareIntersection = squareIntersection ;
+           }
+        }
+
+        // Parcours de toutes les lumières
+        for(unsigned int i = 0 ; i < nb_light ; i++){
+           RayLightIntersection lightIntersection = lights[i].intersect(ray) ;
+           if(lightIntersection.intersectionExists && (lightIntersection.t < result.t)){
+            result.intersectionExists = true ;
+            result.typeOfIntersectedObject = 3 ;
+            result.objectIndex = i ;
+            result.t = lightIntersection.t ;
+            result.rayLightIntersection = lightIntersection ;
            }
         }
 
@@ -197,14 +212,16 @@ public:
             lightVector.normalize() ;
             
             // Calcul du produit scalaire
-            float dotProduct = Vec3::dot(lightVector, normal) ;
+            float dotLN = Vec3::dot(lightVector, normal) ;
+            if(dotLN <= 0.f) continue ; // Lumière derrière l'objet
 
             // Lumière diffuse
-            Id += Vec3::compProduct(lightMaterial, Kdiffuse) * dotProduct ;
+            Id += Vec3::compProduct(lightMaterial, Kdiffuse) * dotLN ;
 
             // Lumière spéculaire
-            Vec3 lightreflection = 2 * dotProduct * normal - lightVector ;
-            Is += Vec3::compProduct(lightMaterial, Kspecular) * pow(Vec3::dot(lightreflection, viewDirectionToCamera), shininess) ;
+            Vec3 lightReflection = 2 * dotLN * normal - lightVector ;
+            float dotRV = std::max(0.f, Vec3::dot(lightReflection, viewDirectionToCamera)) ;
+            Is += Vec3::compProduct(lightMaterial, Kspecular) * pow(dotRV, shininess) ;
         }
 
         return Ia + Id + Is ;
@@ -386,6 +403,13 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
         objectMaterial = squares[objectIndex].material ;
         normal = intersection.raySquareIntersection.normal ;
         intersectionPoint = intersection.raySquareIntersection.intersection ;
+    }
+
+    if(typeOfObject == 3){
+        lights[objectIndex].material.Material_light() ; // On initialise le material
+        objectMaterial = lights[objectIndex].material ;
+        normal = intersection.rayLightIntersection.normal ;
+        intersectionPoint = intersection.rayLightIntersection.intersection ;
     }
 }
 

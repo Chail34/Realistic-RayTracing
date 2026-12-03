@@ -38,6 +38,7 @@ public:
     Vec3 color ;
     Vec3 position ;
     LightType type ;
+    Material material ;
     float powerCorrection ;
     bool isInCamSpace ;
 
