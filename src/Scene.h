@@ -6,6 +6,7 @@
 #include "Mesh.h"
 #include "Sphere.h"
 #include "Square.h"
+#include "Light.h"
 
 
 #include <GL/glut.h>
@@ -13,28 +14,6 @@
 #define RAY_LAUNCH_NUMBER 100
 #define MAX_GLASS_BOUNCE 20
 #define MAX_RECURSIVE_BOUNCE 20
-
-enum LightType {
-    LightType_Spherical,
-    LightType_Quad
-};
-
-
-struct Light {
-    Vec3 material;
-    bool isInCamSpace;
-    LightType type;
-
-    Vec3 pos;
-    float radius;
-
-    Mesh quad;
-
-    float powerCorrection;
-
-    Light() : powerCorrection(1.0) {}
-
-};
 
 struct RaySceneIntersection{
     bool intersectionExists;
@@ -150,7 +129,7 @@ public:
         
         // Paramètres de lumière et d'ombre
         Vec3 viewDirection = ray.direction() ;
-        Vec3 lightPosition = lights[0].pos ;
+        Vec3 lightPosition = lights[0].position ;
         Material objectMaterial ;
         Vec3 normal ;
         Vec3 intersectionPoint ;
@@ -206,15 +185,15 @@ public:
         viewDirectionToCamera.normalize() ;
 
         // Lumière ambiante
-        Vec3 Isa = lights[0].material ;
+        Vec3 Isa = lights[0].color ;
         Vec3 Ia = Vec3::compProduct(Isa, Kambiant) ; // Lumière réfléchie
 
         // Lumière diffuse et spéculaire
         Vec3 Id = Vec3(0.0f, 0.0f, 0.0f);
         Vec3 Is = Vec3(0.0f, 0.0f, 0.0f);
         for(Light light : lights){ // Parcours de toutes les lumières de la scène
-            Vec3 lightMaterial = light.material ;
-            Vec3 lightVector = light.pos - intersectionPoint ;
+            Vec3 lightMaterial = light.color ;
+            Vec3 lightVector = light.position - intersectionPoint ;
             lightVector.normalize() ;
             
             // Calcul du produit scalaire
@@ -421,11 +400,11 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
         {
             lights.resize( lights.size() + 1 );
             Light & light = lights[lights.size() - 1];
-            light.pos = Vec3(-5,5,5);
-            light.radius = 2.5f;
+            light.position = Vec3(-5,5,5);
+            // light.radius = 2.5f;
             light.powerCorrection = 2.f;
-            light.type = LightType_Spherical;
-            light.material = Vec3(1,1,1);
+            light.type = LightType_Point;
+            light.color = Vec3(1,1,1);
             light.isInCamSpace = false;
         }
         {
@@ -461,11 +440,11 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
         {
             lights.resize( lights.size() + 1 );
             Light & light = lights[lights.size() - 1];
-            light.pos = Vec3(-5,5,5);
-            light.radius = 2.5f;
+            light.position = Vec3(-5,5,5);
+            // light.radius = 2.5f;
             light.powerCorrection = 2.f;
-            light.type = LightType_Spherical;
-            light.material = Vec3(1,1,1);
+            light.type = LightType_Point;
+            light.color = Vec3(1,1,1);
             light.isInCamSpace = false;
         }
 
@@ -489,11 +468,11 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
         {
             lights.resize( lights.size() + 1 );
             Light & light = lights[lights.size() - 1];
-            light.pos = Vec3( 0.0, 1.5, 0.0 );
-            light.radius = 2.5f;
+            light.position = Vec3( 0.0, 1.5, 0.0 );
+            // light.radius = 2.5f;
             light.powerCorrection = 2.f;
-            light.type = LightType_Spherical;
-            light.material = Vec3(1,1,1);
+            light.type = LightType_Point;
+            light.color = Vec3(1,1,1);
             light.isInCamSpace = false;
         }
 
@@ -618,11 +597,11 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
         {
             lights.resize( lights.size() + 1 );
             Light & light = lights[lights.size() - 1];
-            light.pos = Vec3( 0.0, 1.5, 1.0 );
-            light.radius = 2.5f;
+            light.position = Vec3( 0.0, 1.5, 1.0 );
+            // light.radius = 2.5f;
             light.powerCorrection = 2.f;
-            light.type = LightType_Spherical;
-            light.material = Vec3(1,1,1);
+            light.type = LightType_Point;
+            light.color = Vec3(1,1,1);
             light.isInCamSpace = false;
         }
 

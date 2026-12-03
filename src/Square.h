@@ -56,8 +56,38 @@ public:
         triangles[1][0] = 0;
         triangles[1][1] = 2;
         triangles[1][2] = 3;
+    }
 
+    // Définir un carré avec uniquement :
+    // - son centre
+    // - sa normal : orientation du plan du carré (-Y par défaut)
+    // - sa longueur : longueur de ses côtés (1 par défaut)
+    // - son angle : rotation du carré dans son plan (0 par défaut)
+    void setQuad(Vec3 const & center, Vec3 const & squareNormal = Vec3(0.f, -1.f, 0.f), float width = 1.f, float angle = 0.f){
+        Vec3 normal = squareNormal ; normal.normalize();
 
+        // Axe aligné au monde, pour déterminer un premier vecteur orthogonal
+        Vec3 tempVector = (fabs(normal[1] < 0.999f)) ? Vec3(0,1,0) : Vec3(0,0,1) ;
+
+        // Calcul des vecteurs du carré
+        Vec3 rightVector = Vec3::cross(normal, tempVector); rightVector.normalize() ;
+        Vec3 upVector = Vec3::cross(normal, rightVector);
+
+        // Rotation du carré autour de son plan
+        float radian = angle * M_PI / 180.f ;
+        float cos = std::cos(radian);
+        float sin = std::sin(radian);
+        Vec3 rightRotation = cos * rightVector + sin * upVector ;
+        Vec3 upRotation = -sin * rightVector + cos * upVector ;
+        rightVector = rightRotation ;
+        upVector = upRotation ;
+
+        // Calcul du coin inférieur gauche
+        float half = width * 0.5f ;
+        Vec3 bottomLeft = center - (half * rightVector) - (half * upVector) ;
+
+        // Création du carré
+        setQuad(bottomLeft, rightVector, upVector, width);
     }
 
     RaySquareIntersection intersect(const Ray &ray) const {

@@ -56,6 +56,7 @@ static bool fullScreen = false;
 
 std::vector<Scene> scenes;
 unsigned int selected_scene;
+std::vector<string> scene_names = { "sphere", "square", "cornellBox", "mesh" } ;
 
 std::vector< std::pair< Vec3 , Vec3 > > rays;
 
@@ -198,7 +199,7 @@ void ray_trace_from_camera() {
     std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() ;
     std::cout << "\tDone (" << std::chrono::duration_cast<std::chrono::seconds>(end - begin).count() << " seconds)" << std::endl;
 
-    std::string filename = "./rendu.ppm";
+    std::string filename = "./rendu_" + scene_names[selected_scene] + ".ppm";
     ofstream f(filename.c_str(), ios::binary);
     if (f.fail()) {
         cout << "Could not open file: " << filename << endl;

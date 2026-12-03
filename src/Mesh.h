@@ -241,6 +241,27 @@ public:
 
         return closestIntersection;
     }
+
+    // Avoir la boite englobante du maillage
+    void getBoundingBox(Vec3 & pointMin, Vec3 & pointMax) const {
+        pointMin = Vec3(FLT_MAX, FLT_MAX, FLT_MAX);
+        pointMax = Vec3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
+        for(MeshVertex v : vertices){
+            for(int i = 0 ; i < 3 ; i++){
+                pointMin[i] = std::min(pointMin[i], v.position[i]);
+                pointMax[i] = std::max(pointMax[i], v.position[i]);
+            }
+        }
+    }
+
+    // Avoir le "centre" du maillage, le centre de la boite englobante
+    Vec3 boundingBoxCenter() const {
+        Vec3 pointMin, pointMax ;
+        getBoundingBox(pointMin, pointMax);
+        return 0.5f * (pointMin + pointMax) ;
+    }
+
+
 };
 
 
