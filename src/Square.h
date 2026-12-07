@@ -67,7 +67,7 @@ public:
         Vec3 normal = squareNormal ; normal.normalize();
 
         // Axe aligné au monde, pour déterminer un premier vecteur orthogonal
-        Vec3 tempVector = (fabs(normal[1] < 0.999f)) ? Vec3(0,1,0) : Vec3(0,0,1) ;
+        Vec3 tempVector = (fabs(normal[1]) < 0.999f) ? Vec3(0,1,0) : Vec3(0,0,1) ;
 
         // Calcul des vecteurs du carré
         Vec3 rightVector = Vec3::cross(normal, tempVector); rightVector.normalize() ;
@@ -87,7 +87,7 @@ public:
         Vec3 bottomLeft = center - (half * rightVector) - (half * upVector) ;
 
         // Création du carré
-        setQuad(bottomLeft, rightVector, upVector, width);
+        setQuad(bottomLeft, rightVector, upVector, width, width);
     }
 
     RaySquareIntersection intersect(const Ray &ray) const {

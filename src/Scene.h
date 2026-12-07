@@ -60,6 +60,10 @@ public:
             Square const & square = squares[It];
             square.draw();
         }
+        for( unsigned int It = 0 ; It < lights.size() ; ++It ) {
+            Light const & light = lights[It];
+            light.draw();
+        }
     }
 
 // ========== Méthode de calcul de rayon ==========
@@ -137,6 +141,7 @@ public:
         
         const float epsilon = 0.001f ;
         Vec3 color = Vec3(1.0f,1.0f,1.0f) ;
+        Vec3 finalColor = Vec3(0,0,0) ;
         RaySceneIntersection intersection = computeIntersection(ray);
 
         // Pas d'intersection, on arrête
@@ -144,7 +149,6 @@ public:
         
         // Paramètres de lumière et d'ombre
         Vec3 viewDirection = ray.direction() ;
-        Vec3 lightPosition = lights[0].position ;
         Material objectMaterial ;
         Vec3 normal ;
         Vec3 intersectionPoint ;
@@ -152,27 +156,37 @@ public:
         // On récupère le type d'intersection (avec un maillage, une sphère ou un carré)
         getIntersectionType(intersection, intersectionPoint, normal, objectMaterial);
 
-        color = lightIntensity(intersectionPoint, lightPosition, normal) * phongLight(objectMaterial, normal, intersectionPoint, viewDirection);
+        if(intersection.typeOfIntersectedObject == 3)
+            return lights[intersection.objectIndex].color ;
 
-        // Cas Miroir
-        if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
-            Vec3 reflectionDirection = reflection(ray, normal);
-            Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
-            Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
-            Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
-            color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
-        }
-                    
-        // Cas Verre
-        if(objectMaterial.type == Material_Glass){
-            if(NRemainingBounces > 1){
-                color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
-            }else{
-                color = Vec3(0,0,0);
+        for(Light & light : lights){
+
+            color = lightIntensity(intersectionPoint, light, normal) * phongLight(objectMaterial, normal, intersectionPoint, viewDirection);
+
+            // Cas Miroir
+            if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
+                Vec3 reflectionDirection = reflection(ray, normal);
+                Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
+                Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
+                Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
+                color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
             }
-        }
+                        
+            // Cas Verre
+            if(objectMaterial.type == Material_Glass){
+                if(NRemainingBounces > 1){
+                    color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
+                }else{
+                    color = Vec3(0,0,0);
+                }
+            }
 
-        return color;
+            finalColor += color ;
+
+        }
+        
+
+        return finalColor;
     }
 
 
@@ -227,9 +241,9 @@ public:
         return Ia + Id + Is ;
     }
 
-    float lightIntensity(Vec3 intersectionPoint, Vec3 lightPosition, Vec3 normal)
+    float lightIntensity(Vec3 intersectionPoint, Light light, Vec3 normal)
     {
-        Vec3 lightDirection = intersectionPoint - lightPosition ;
+        Vec3 lightDirection = intersectionPoint - light.position ;
         lightDirection.normalize() ;
 
         // On va lancer plusieurs rayons à partir de notre source lumineuse pour calculer l'ombre
@@ -242,10 +256,7 @@ public:
         // Echantillonnage du carré lumineux pour calculer l'ombrage
         for(unsigned int i = 0 ; i < RAY_LAUNCH_NUMBER ; i++){
             // Offset pour obtenir les ombres douces
-            Vec3 rayOffset = Vec3(float(std::rand()%100)/100.f - 0.5f,
-                                  float(std::rand()%100)/100.f - 0.5f,
-                                  float(std::rand()%100)/100.f - 0.5f) ;
-            Vec3 rayPosition = lightPosition + rayOffset ;
+            Vec3 rayPosition = light.samplePoint() ;
             Vec3 rayDirection = rayPosition - intersectionPoint ;
             float rayDistance = rayDirection.length() ;
             rayDirection.normalize() ;
@@ -264,6 +275,9 @@ public:
 
                 // Verre déjà passé
                 if(!lightIntersection.intersectionExists || lightIntersection.t >= remainingDistance) break ;
+
+                // Si on touche une lumière (une lumière ne produit pas d'ombre)
+                if(lightIntersection.typeOfIntersectedObject == 3) break ;
             
                 // Obstacle pas en verre
                 if(materialOf(lightIntersection).type != Material_Glass){
@@ -415,22 +429,30 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
 
 // ========== Définitions des scènes ==========
 
-    void setup_single_sphere() {
+    void setup_sphere() {
         meshes.clear();
         spheres.clear();
         squares.clear();
         lights.clear();
 
-        {
+        // {
+        //     lights.resize( lights.size() + 1 );
+        //     Light & light = lights[lights.size() - 1];
+        //     light.position = Vec3(-5,5,5);
+        //     // light.radius = 2.5f;
+        //     light.powerCorrection = 2.f;
+        //     light.type = LightType_Point;
+        //     light.color = Vec3(1,1,1);
+        //     light.isInCamSpace = false;
+        // }
+
+        { // Light quad
             lights.resize( lights.size() + 1 );
             Light & light = lights[lights.size() - 1];
-            light.position = Vec3(-5,5,5);
-            // light.radius = 2.5f;
-            light.powerCorrection = 2.f;
-            light.type = LightType_Point;
             light.color = Vec3(1,1,1);
-            light.isInCamSpace = false;
+            light.setSquare(Vec3(0.f, 1.99f, 0.f), Vec3(0.f, -1.f, 0.f), 0.8f);
         }
+
         {
             spheres.resize( spheres.size() + 1 );
             Sphere & s = spheres[spheres.size() - 1];
@@ -455,7 +477,7 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
         }
     }
 
-    void setup_single_square() {
+    void setup_square() {
         meshes.clear();
         spheres.clear();
         squares.clear();
@@ -489,15 +511,22 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
         squares.clear();
         lights.clear();
 
-        {
+        // {
+        //     lights.resize( lights.size() + 1 );
+        //     Light & light = lights[lights.size() - 1];
+        //     light.position = Vec3( 0.0, 1.5, 0.0 );
+        //     // light.radius = 2.5f;
+        //     light.powerCorrection = 2.f;
+        //     light.type = LightType_Point;
+        //     light.color = Vec3(1,1,1);
+        //     light.isInCamSpace = false;
+        // }
+
+        { // Light quad
             lights.resize( lights.size() + 1 );
             Light & light = lights[lights.size() - 1];
-            light.position = Vec3( 0.0, 1.5, 0.0 );
-            // light.radius = 2.5f;
-            light.powerCorrection = 2.f;
-            light.type = LightType_Point;
             light.color = Vec3(1,1,1);
-            light.isInCamSpace = false;
+            light.setSquare(Vec3(0.f, 1.999f, 0.f), Vec3(0.f, -1.f, 0.f), 2.f);
         }
 
         { //Back Wall

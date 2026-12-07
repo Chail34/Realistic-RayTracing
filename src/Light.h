@@ -13,6 +13,8 @@
 #include "Sphere.h"
 #include "Square.h"
 
+#define D_PI  
+
 enum LightType {
     LightType_Point,
     LightType_Sphere,
@@ -120,6 +122,7 @@ public:
                 result.typeOfIntersectedObject = 3 ;
                 result.t = intersection.t ;
                 result.intersection = intersection.intersection ;
+                result.normal = intersection.normal ;
             }
             break;
         }
@@ -131,6 +134,7 @@ public:
                 result.typeOfIntersectedObject = 3 ;
                 result.t = intersection.t ;
                 result.intersection = intersection.intersection ;
+                result.normal = intersection.normal ;
             }
             break;
         }
@@ -142,6 +146,7 @@ public:
                 result.typeOfIntersectedObject = 3 ;
                 result.t = intersection.t ;
                 result.intersection = intersection.intersection ;
+                result.normal = intersection.normal ;
             }
             break;
         }
@@ -152,7 +157,88 @@ public:
 
     // ========== Helpers ==========
 
-    
+    // Random float in [0;x]
+    float randomFloatUnder(float x){
+        return static_cast <float> (rand()) / static_cast <float> (RAND_MAX/x);
+    }
+
+    // Random float in [0;1]
+    float randomFloat(){
+        return static_cast <float> (rand()) / static_cast <float> (RAND_MAX);
+    }
+
+    // Random float in [-1;1]
+    float randomUniform(){
+        return randomFloatUnder(2.f) - 1.f ;
+    }
+
+    // Random float in [-x;x]
+    float randomUniform(float x){
+        return randomUniform() * x ;
+    }
+
+    // Tirer un rayon un point uniformement sur la surface de la lumière
+    void computeRandomPoint(Vec3 & pointPosition, Vec3 & pointNormal){
+        switch (type)
+        {
+        case LightType_Point: {
+            Vec3 rayOffset = Vec3(randomUniform(), randomUniform(), randomUniform());
+            pointPosition = position + rayOffset ;
+            pointNormal = Vec3(0,0,0);
+            break;
+        }
+
+        case LightType_Sphere: {
+            // Point de la sphère défini par 2 angles 
+
+            break;
+        }
+        
+        case LightType_Square: {
+            Vec3 bottomLeft = square.vertices[0].position ;
+            Vec3 right = square.vertices[1].position - bottomLeft ;
+            Vec3 up = square.vertices[3].position - bottomLeft ;
+            pointPosition = bottomLeft + right*randomFloat() + up*randomFloat() ;
+            pointNormal = Vec3::cross(right,up);
+            pointNormal.normalize();
+            break;
+        }
+
+        case LightType_Mesh: {
+            break;
+        }
+
+        }
+    }
+
+    Vec3 samplePoint(){
+        Vec3 pos, norm ;
+        computeRandomPoint(pos, norm);
+        return pos ;
+    }
+
+    // ========== OpenGL ==========
+    void draw() const {
+        switch (type)
+        {
+        case LightType_Sphere: {
+            sphere.draw();
+            break;
+        }
+        case LightType_Square: {
+            square.draw();
+            break;
+        }
+
+        case LightType_Mesh: {
+            mesh.draw();
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
 
 };
 
