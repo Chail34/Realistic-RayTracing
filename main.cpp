@@ -331,8 +331,8 @@ int main (int argc, char ** argv) {
     camera.move(0., 0., -3.1);
     selected_scene=2;
     scenes.resize(4);
-    scenes[0].setup_single_sphere();
-    scenes[1].setup_single_square();
+    scenes[0].setup_sphere();
+    scenes[1].setup_square();
     scenes[2].setup_cornell_box();
     scenes[3].setup_mesh();
 

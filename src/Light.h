@@ -158,27 +158,27 @@ public:
     // ========== Helpers ==========
 
     // Random float in [0;x]
-    float randomFloatUnder(float x){
+    float randomFloatUnder(float x) const {
         return static_cast <float> (rand()) / static_cast <float> (RAND_MAX/x);
     }
 
     // Random float in [0;1]
-    float randomFloat(){
+    float randomFloat() const {
         return static_cast <float> (rand()) / static_cast <float> (RAND_MAX);
     }
 
     // Random float in [-1;1]
-    float randomUniform(){
+    float randomUniform() const {
         return randomFloatUnder(2.f) - 1.f ;
     }
 
     // Random float in [-x;x]
-    float randomUniform(float x){
+    float randomUniform(float x) const {
         return randomUniform() * x ;
     }
 
     // Tirer un rayon un point uniformement sur la surface de la lumière
-    void computeRandomPoint(Vec3 & pointPosition, Vec3 & pointNormal){
+    void computeRandomPoint(Vec3 & pointPosition, Vec3 & pointNormal) const {
         switch (type)
         {
         case LightType_Point: {
@@ -211,7 +211,7 @@ public:
         }
     }
 
-    Vec3 samplePoint(){
+    Vec3 samplePoint() const {
         Vec3 pos, norm ;
         computeRandomPoint(pos, norm);
         return pos ;
@@ -235,8 +235,9 @@ public:
             break;
         }
 
-        default:
+        default:{
             break;
+        }
         }
     }
 

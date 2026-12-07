@@ -7,6 +7,7 @@
 #include "Sphere.h"
 #include "Square.h"
 #include "Light.h"
+#include "BVH.h"
 
 
 #include <GL/glut.h>
@@ -14,6 +15,8 @@
 #define RAY_LAUNCH_NUMBER 100
 #define MAX_GLASS_BOUNCE 20
 #define MAX_RECURSIVE_BOUNCE 20
+
+class Scene ; // Déclaration anticipée pour TestingObject
 
 struct RaySceneIntersection{
     bool intersectionExists;
@@ -32,6 +35,14 @@ struct RaySceneIntersection{
 // - 2 : Carré 
 // - 3 : Lumière
 
+// Structure pour tester les objects dans le BVH de scène
+struct TestingObject {
+    Scene * scene ; // Scene globale
+    Ray const & ray ; // Rayon parcourant le BVH
+    RaySceneIntersection & result ; // Résultat de l'intersection
+
+    void operator()(BVHObject const & object, float & t) const ;
+};
 
 
 class Scene {
@@ -40,11 +51,13 @@ class Scene {
     std::vector< Square > squares;
     std::vector< Light > lights;
 
+    BVHScene BVHscene ;
+
+    Vec3 ambiantLight = Vec3(1,1,1) ;
+
 public:
 
-
-    Scene() {
-    }
+    Scene() {}
 
     void draw() {
         // iterer sur l'ensemble des objets, et faire leur rendu :
@@ -66,9 +79,89 @@ public:
         }
     }
 
+// ========== Méthode pour le BVH de scène ==========
+
+    // Élargie légèrement une boîte
+    static void extendBox(AABB & aabb){
+        const float epsilon = 1e-4f ;
+        aabb.expand(aabb.min - Vec3(epsilon, epsilon, epsilon));
+        aabb.expand(aabb.max + Vec3(epsilon, epsilon, epsilon));
+    }
+
+    // Créer un BVHObject
+    static BVHObject createObject(AABB box, unsigned int type, unsigned int index){
+        extendBox(box);
+        BVHObject object ;
+        object.aabb = box ;
+        object.type = type ;
+        object.index = index ;
+        object.centroid = (box.min + box.max) * 0.5f ;
+        return object ;
+    }
+
+    // Boite englobante d'un maillage
+    static AABB aabbMesh(Mesh const & mesh){
+        AABB aabb ;
+        for(MeshVertex const & v : mesh.vertices)
+            aabb.expand(v.position);
+        return aabb ;
+    }
+
+    // Boite englobante d'une sphère
+    static AABB aabbSphere(Sphere const & sphere){
+        AABB aabb ;
+        Vec3 radius = Vec3(sphere.m_radius, sphere.m_radius, sphere.m_radius);
+        aabb.expand(sphere.m_center - radius);
+        aabb.expand(sphere.m_center + radius);
+        return aabb ;
+    }
+
+    // Construction du BVH de scène
+    void buildBVHScene(){
+        std::vector<BVHObject> objects ;
+
+        for(unsigned int i = 0 ; i < meshes.size() ; i++)
+            objects.push_back(createObject(aabbMesh(meshes[i]), 0, i));
+        
+        for(unsigned int i = 0 ; i < spheres.size() ; i++)
+            objects.push_back(createObject(aabbSphere(spheres[i]), 1, i));
+
+        for(unsigned int i = 0 ; i < squares.size() ; i++)
+            objects.push_back(createObject(aabbMesh(squares[i]), 2, i));
+
+        for(unsigned int i = 0 ; i < lights.size() ; i++){
+            switch (lights[i].type)
+            {
+            case LightType_Sphere:
+                objects.push_back(createObject(aabbSphere(lights[i].sphere), 3, i));
+                break;
+            
+            case LightType_Square:
+                objects.push_back(createObject(aabbMesh(lights[i].square), 3, i));
+                break;
+
+            case LightType_Mesh:
+                objects.push_back(createObject(aabbMesh(lights[i].mesh), 3, i));
+                break;
+            
+            default:
+                break;
+            }
+        }
+
+        BVHscene.build(objects);            
+    }
+
 // ========== Méthode de calcul de rayon ==========
 
-    RaySceneIntersection computeIntersection(Ray const & ray) 
+    RaySceneIntersection computeIntersection(Ray const & ray, float tMax = FLT_MAX){
+        RaySceneIntersection result ;
+        TestingObject test{this, ray, result} ;
+        BVHscene.intersect(ray, tMax, test);
+        return result ;
+    }
+
+    RaySceneIntersection computeIntersectionBasic(Ray const & ray) 
     {
         RaySceneIntersection result;
 
@@ -140,8 +233,6 @@ public:
         if(NRemainingBounces <= 0) return Vec3(0.0f, 0.0f, 0.0f) ;
         
         const float epsilon = 0.001f ;
-        Vec3 color = Vec3(1.0f,1.0f,1.0f) ;
-        Vec3 finalColor = Vec3(0,0,0) ;
         RaySceneIntersection intersection = computeIntersection(ray);
 
         // Pas d'intersection, on arrête
@@ -159,34 +250,31 @@ public:
         if(intersection.typeOfIntersectedObject == 3)
             return lights[intersection.objectIndex].color ;
 
-        for(Light & light : lights){
-
-            color = lightIntensity(intersectionPoint, light, normal) * phongLight(objectMaterial, normal, intersectionPoint, viewDirection);
-
-            // Cas Miroir
-            if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
-                Vec3 reflectionDirection = reflection(ray, normal);
-                Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
-                Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
-                Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
-                color = Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
-            }
-                        
-            // Cas Verre
-            if(objectMaterial.type == Material_Glass){
-                if(NRemainingBounces > 1){
-                    color = glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
-                }else{
-                    color = Vec3(0,0,0);
-                }
-            }
-
-            finalColor += color ;
-
-        }
         
+        // Cas Miroir
+        if(objectMaterial.type == Material_Mirror && NRemainingBounces > 1){
+            Vec3 reflectionDirection = reflection(ray, normal);
+            Vec3 newRayOrigin = intersectionPoint + normal * epsilon ;
+            Ray reflectionRay = Ray(newRayOrigin, reflectionDirection) ;
+            Vec3 reflectionColor = rayTraceRecursive(reflectionRay, NRemainingBounces-1);
+            return Vec3::compProduct(objectMaterial.specular_material, reflectionColor) ;
+        }
+                    
+        // Cas Verre
+        if(objectMaterial.type == Material_Glass){
+            if(NRemainingBounces > 1){
+                return glassColor(ray, normal, intersectionPoint, objectMaterial, NRemainingBounces);
+            }else{
+                return Vec3(0,0,0);
+            }
+        }
 
-        return finalColor;
+        // Cas diffus
+        Vec3 color = Vec3::compProduct(ambiantLight, objectMaterial.ambient_material);
+        for(Light & light : lights)
+            color += directLight(intersectionPoint, normal, viewDirection, objectMaterial, light);
+        
+        return color ;
     }
 
 
@@ -220,7 +308,7 @@ public:
         // Lumière diffuse et spéculaire
         Vec3 Id = Vec3(0.0f, 0.0f, 0.0f);
         Vec3 Is = Vec3(0.0f, 0.0f, 0.0f);
-        for(Light light : lights){ // Parcours de toutes les lumières de la scène
+        for(Light & light : lights){ // Parcours de toutes les lumières de la scène
             Vec3 lightMaterial = light.color ;
             Vec3 lightVector = light.position - intersectionPoint ;
             lightVector.normalize() ;
@@ -241,7 +329,7 @@ public:
         return Ia + Id + Is ;
     }
 
-    float lightIntensity(Vec3 intersectionPoint, Light light, Vec3 normal)
+    float lightIntensity(Vec3 intersectionPoint, Light const & light, Vec3 normal)
     {
         Vec3 lightDirection = intersectionPoint - light.position ;
         lightDirection.normalize() ;
@@ -271,7 +359,7 @@ public:
 
                 // Calcul de l'intersection du i-ème rayon
                 Ray newRayLight = Ray(origin, rayDirection) ;
-                lightIntersection = computeIntersection(newRayLight) ;
+                lightIntersection = computeIntersection(newRayLight, remainingDistance) ;
 
                 // Verre déjà passé
                 if(!lightIntersection.intersectionExists || lightIntersection.t >= remainingDistance) break ;
@@ -297,6 +385,77 @@ public:
         }
 
         return lightTransmission / float(RAY_LAUNCH_NUMBER) ;
+    }
+
+    float shadowIntensity(Vec3 origin, Vec3 direction, float distance){
+        const float epsilon = 1e-3f ;
+        const float glassTransmission = 0.9f ;
+        float shadowTransmission = 1.0f ;
+        float remainingDistance = distance ;
+
+        // Passage dans un objet en verre
+        for(unsigned int i = 0 ; i < MAX_GLASS_BOUNCE ; i++){
+            
+            RaySceneIntersection intersection = computeIntersection(Ray(origin, direction), remainingDistance);
+
+            // Cas d'arrêt
+            if(!intersection.intersectionExists || intersection.t >= remainingDistance) break ;
+            if(intersection.typeOfIntersectedObject == 3) break ; // Une lumière ne fait pas d'ombre
+            
+            // Obstacle pas en verre -> pas de transmission
+            if(materialOf(intersection).type != Material_Glass) return 0.0f ;
+
+            // Traversée du verre
+            shadowTransmission *= glassTransmission ;
+            float distanceInGlass = intersection.t + epsilon ;
+            origin = origin + distanceInGlass * direction ;
+            remainingDistance -= distanceInGlass ;
+        }
+
+        return shadowTransmission ;
+    }
+
+    // Éclairage direct (diffus + spéculaire)
+    Vec3 directLight(Vec3 intersectionPoint, Vec3 normal, Vec3 viewDirection, Material const & material, Light & light){
+        const float epsilon = 1e-3f ;
+        Vec3 viewDirectionToCamera = -1.f * viewDirection ;
+        viewDirectionToCamera.normalize();
+        Vec3 origin = intersectionPoint + normal * epsilon ;
+
+        Vec3 sum = Vec3(0,0,0);
+        for(unsigned int i = 0 ; i < RAY_LAUNCH_NUMBER ; i++){
+
+            // Point aléatoire de la lumière
+            Vec3 samplePosition, sampleNormal ;
+            light.computeRandomPoint(samplePosition, sampleNormal);
+
+            // Direction et distance vers la lumière
+            Vec3 lightVector = samplePosition - intersectionPoint ;
+            float lightDistance = lightVector.length() ;
+            lightVector.normalize();
+
+            // Rebond sur la lumière
+            float dotLN = Vec3::dot(lightVector, normal);
+            if(dotLN <= 0.0f) continue ;
+
+            // Un carré n'éclaire que du côté de sa normale
+            if(light.type == LightType_Square && (Vec3::dot(sampleNormal, -1.f * lightVector) <= 0.f)) continue ;
+
+            // Calcul de l'ombre
+            float shadow = shadowIntensity(origin, lightVector, lightDistance);
+            if(shadow <= 0.0f) continue ;
+
+            // Calcul de Phong
+            Vec3 lightReflexion = 2.f * dotLN * normal - lightVector ;
+            float dotRV = std::max(0.f, Vec3::dot(lightReflexion, viewDirectionToCamera)) ;
+            Vec3 Id = Vec3::compProduct(light.color, material.diffuse_material) * dotLN ;
+            Vec3 Is = Vec3::compProduct(light.color, material.specular_material) * pow(dotRV, material.shininess) ;
+
+            // Accumulation
+            sum += shadow * (Id + Is) ;
+        }
+
+        return sum / float(RAY_LAUNCH_NUMBER);
     }
 
     Vec3 reflection(Ray ray, Vec3 normal){
@@ -427,6 +586,69 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
     }
 }
 
+// Test une intersection
+void intersectObject(BVHObject const & object, Ray const & ray, float & tMax, RaySceneIntersection & result){
+
+    switch (object.type)
+    {
+    case 0 : { // Maillage
+        RayTriangleIntersection intersection = meshes[object.index].intersect(ray) ;
+        if(intersection.intersectionExists && (intersection.t < tMax)){
+            tMax = intersection.t ;
+            result.intersectionExists = true ;
+            result.typeOfIntersectedObject = 0 ;
+            result.objectIndex = object.index ;
+            result.t = intersection.t ;
+            result.rayTriangleIntersection = intersection ;
+           }
+        break;
+    }
+
+    case 1 : { // Sphère
+        RaySphereIntersection intersection = spheres[object.index].intersect(ray) ;
+        if(intersection.intersectionExists && (intersection.t < tMax)){
+            tMax = intersection.t ;
+            result.intersectionExists = true ;
+            result.typeOfIntersectedObject = 1 ;
+            result.objectIndex = object.index ;
+            result.t = intersection.t ;
+            result.raySphereIntersection = intersection ;
+        }
+        break;
+    }
+
+    case 2 : { // Square
+        RaySquareIntersection intersection = squares[object.index].intersect(ray) ;
+        if(intersection.intersectionExists && (intersection.t < tMax)){
+            tMax = intersection.t ;
+            result.intersectionExists = true ;
+            result.typeOfIntersectedObject = 2 ;
+            result.objectIndex = object.index ;
+            result.t = intersection.t ;
+            result.raySquareIntersection = intersection ;
+        }
+        break;
+    }
+
+    case 3 : { // Light
+        RayLightIntersection intersection = lights[object.index].intersect(ray) ;
+           if(intersection.intersectionExists && (intersection.t < tMax)){
+            tMax = intersection.t ;
+            result.intersectionExists = true ;
+            result.typeOfIntersectedObject = 3 ;
+            result.objectIndex = object.index ;
+            result.t = intersection.t ;
+            result.rayLightIntersection = intersection ;
+           }
+        break;
+    }
+    
+    default:
+        break;
+    }
+
+}
+
 // ========== Définitions des scènes ==========
 
     void setup_sphere() {
@@ -450,7 +672,7 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
             lights.resize( lights.size() + 1 );
             Light & light = lights[lights.size() - 1];
             light.color = Vec3(1,1,1);
-            light.setSquare(Vec3(0.f, 1.99f, 0.f), Vec3(0.f, -1.f, 0.f), 0.8f);
+            light.setSquare(Vec3(0.f, 1.99f, 0.f), Vec3(0.f, -1.f, 0.f), 1.0f);
         }
 
         {
@@ -475,6 +697,8 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
             s.material.specular_material = Vec3( 0.2,0.2,0.2 );
             s.material.shininess = 20;
         }
+
+        buildBVHScene();
     }
 
     void setup_square() {
@@ -503,6 +727,8 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
             s.material.specular_material = Vec3( 0.8,0.8,0.8 );
             s.material.shininess = 20;
         }
+
+        buildBVHScene();
     }
 
     void setup_cornell_box(){
@@ -639,6 +865,7 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
             s.material.index_medium = 0.;
         }
 
+        buildBVHScene();
     }
 
     void setup_mesh(){
@@ -647,15 +874,22 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
         squares.clear();
         lights.clear();
     
-        {
+        // {
+        //     lights.resize( lights.size() + 1 );
+        //     Light & light = lights[lights.size() - 1];
+        //     light.position = Vec3( 0.0, 1.5, 1.0 );
+        //     // light.radius = 2.5f;
+        //     light.powerCorrection = 2.f;
+        //     light.type = LightType_Point;
+        //     light.color = Vec3(1,1,1);
+        //     light.isInCamSpace = false;
+        // }
+
+        { // Light quad
             lights.resize( lights.size() + 1 );
             Light & light = lights[lights.size() - 1];
-            light.position = Vec3( 0.0, 1.5, 1.0 );
-            // light.radius = 2.5f;
-            light.powerCorrection = 2.f;
-            light.type = LightType_Point;
             light.color = Vec3(1,1,1);
-            light.isInCamSpace = false;
+            light.setSquare(Vec3(0.f, 1.9999f, 0.f), Vec3(0.f, -1.f, 0.f), 1.2f);
         }
 
         {
@@ -740,10 +974,14 @@ void getIntersectionType(RaySceneIntersection intersection, Vec3 & intersectionP
             s.material.shininess = 16;
         }
 
+        buildBVHScene();
     }
 
 };
 
-
+// A besoin de la classe Scene en entier pour être défini
+inline void TestingObject::operator()(BVHObject const & object, float & t) const {
+    scene->intersectObject(object, ray, t, result);
+}
 
 #endif

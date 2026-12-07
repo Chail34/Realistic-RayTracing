@@ -14,10 +14,10 @@ struct RaySphereIntersection{
     Vec3 normal;
 };
 
-static
-Vec3 SphericalCoordinatesToEuclidean( Vec3 ThetaPhiR ) {
-    return ThetaPhiR[2] * Vec3( cos(ThetaPhiR[0]) * cos(ThetaPhiR[1]) , sin(ThetaPhiR[0]) * cos(ThetaPhiR[1]) , sin(ThetaPhiR[1]) );
-}
+// static
+// Vec3 SphericalCoordinatesToEuclidean( Vec3 ThetaPhiR ) {
+//     return ThetaPhiR[2] * Vec3( cos(ThetaPhiR[0]) * cos(ThetaPhiR[1]) , sin(ThetaPhiR[0]) * cos(ThetaPhiR[1]) , sin(ThetaPhiR[1]) );
+// }
 static
 Vec3 SphericalCoordinatesToEuclidean( float theta , float phi ) {
     return Vec3( cos(theta) * cos(phi) , sin(theta) * cos(phi) , sin(phi) );

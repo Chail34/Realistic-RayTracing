@@ -31,6 +31,7 @@ struct Material {
         transparency = 0.0;
         index_medium = 1.0;
         ambient_material = Vec3(0., 0., 0.);
+        shininess = 1.0 ;
     }
 
     void Material_light(){
@@ -40,6 +41,7 @@ struct Material {
         ambient_material = Vec3(1., 1., 1.) ;
         diffuse_material = Vec3(1., 1., 1.) ;
         specular_material = Vec3(1., 1., 1.) ;
+        shininess = 1.0 ;
     }
 };
 
